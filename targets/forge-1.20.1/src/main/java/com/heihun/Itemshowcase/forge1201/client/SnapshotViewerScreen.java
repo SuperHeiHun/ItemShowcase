@@ -130,6 +130,10 @@ public final class SnapshotViewerScreen extends ContainerScreen {
         Component title = Component.translatable("itemshowcase.gui.inventory_title", entry.senderName());
         ChestMenu menu = new ReadOnlyChestMenu(MenuType.GENERIC_9x6, LOCAL_CONTAINER_ID,
                 minecraft.player.getInventory(), container, rows);
+        // 同步 client 端 containerMenu（与原版处理 OpenScreen 包一致）：
+        // 否则 containerMenu 仍是玩家背包菜单（46 格），其他 mod 在 mouseClicked 里
+        // 从 containerMenu 取槽位（如 majrusz-library）会对本 90 格界面越界崩溃
+        minecraft.player.containerMenu = menu;
         minecraft.setScreen(new SnapshotViewerScreen(menu, minecraft.player.getInventory(), title,
                 List.of(), slots, rows, entry.senderName(), entry.senderId()));
     }
@@ -161,6 +165,7 @@ public final class SnapshotViewerScreen extends ContainerScreen {
         Component title = Component.translatable("itemshowcase.gui.enderchest_title", entry.senderName());
         ChestMenu menu = new ReadOnlyChestMenu(MenuType.GENERIC_9x5, LOCAL_CONTAINER_ID,
                 minecraft.player.getInventory(), container, rows);
+        minecraft.player.containerMenu = menu;
         minecraft.setScreen(new SnapshotViewerScreen(menu, minecraft.player.getInventory(), title,
                 List.of(), slots, rows, entry.senderName(), entry.senderId()));
     }
@@ -183,6 +188,7 @@ public final class SnapshotViewerScreen extends ContainerScreen {
         SnapshotViewerScreen screen = new SnapshotViewerScreen(menu, minecraft.player.getInventory(), title,
                 items, null, rows, entry.senderName(), entry.senderId());
         screen.applyPage(container);
+        minecraft.player.containerMenu = menu;
         minecraft.setScreen(screen);
     }
 

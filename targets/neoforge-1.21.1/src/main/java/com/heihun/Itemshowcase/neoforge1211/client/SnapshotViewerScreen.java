@@ -116,6 +116,9 @@ public final class SnapshotViewerScreen extends ContainerScreen {
         Component title = Component.translatable("itemshowcase.gui.inventory_title", entry.senderName());
         ChestMenu menu = new ReadOnlyChestMenu(MenuType.GENERIC_9x6, LOCAL_CONTAINER_ID,
                 minecraft.player.getInventory(), container, rows);
+        // 同步 client 端 containerMenu（与原版处理 OpenScreen 包一致），
+        // 避免其他 mod 从 containerMenu 取槽位时与本界面不一致（越界崩溃）
+        minecraft.player.containerMenu = menu;
         minecraft.setScreen(new SnapshotViewerScreen(menu, minecraft.player.getInventory(), title,
                 List.of(), slots, rows));
     }
@@ -148,6 +151,9 @@ public final class SnapshotViewerScreen extends ContainerScreen {
         Component title = Component.translatable("itemshowcase.gui.enderchest_title", entry.senderName());
         ChestMenu menu = new ReadOnlyChestMenu(MenuType.GENERIC_9x5, LOCAL_CONTAINER_ID,
                 minecraft.player.getInventory(), container, rows);
+        // 同步 client 端 containerMenu（与原版处理 OpenScreen 包一致），
+        // 避免其他 mod 从 containerMenu 取槽位时与本界面不一致（越界崩溃）
+        minecraft.player.containerMenu = menu;
         minecraft.setScreen(new SnapshotViewerScreen(menu, minecraft.player.getInventory(), title,
                 List.of(), slots, rows));
     }
@@ -170,6 +176,7 @@ public final class SnapshotViewerScreen extends ContainerScreen {
         SnapshotViewerScreen screen = new SnapshotViewerScreen(menu, minecraft.player.getInventory(), title,
                 items, null, rows);
         screen.applyPage(container);
+        minecraft.player.containerMenu = menu;
         minecraft.setScreen(screen);
     }
 
