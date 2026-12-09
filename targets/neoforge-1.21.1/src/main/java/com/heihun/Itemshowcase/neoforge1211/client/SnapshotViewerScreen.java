@@ -11,9 +11,11 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.SimpleContainer;
@@ -43,6 +45,9 @@ public final class SnapshotViewerScreen extends ContainerScreen {
     private final List<ItemStack> allItems;
     private final ItemStack[][] structuredSlots;
     private final int structuredRows;
+    /** 打开展示前的客户端菜单；关闭展示时恢复，避免伪菜单残留到精妙背包等真实容器。 */
+    private final AbstractContainerMenu previousMenu;
+    private boolean menuRestored;
     /** 分页步长 = 查看器实际行数 × 9（与容器大小一致，小查看器也能正确翻页）。 */
     private final int pageStride;
 
@@ -57,6 +62,8 @@ public final class SnapshotViewerScreen extends ContainerScreen {
         this.allItems = allItems;
         this.structuredSlots = structuredSlots;
         this.structuredRows = structuredRows;
+        Minecraft minecraft = Minecraft.getInstance();
+        this.previousMenu = minecraft.player == null ? null : minecraft.player.containerMenu;
         this.pageStride = Math.max(1, structuredRows * COLUMNS);
         this.totalPages = Math.max(1, (allItems.size() + this.pageStride - 1) / this.pageStride);
     }
@@ -66,6 +73,11 @@ public final class SnapshotViewerScreen extends ContainerScreen {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || minecraft.level == null) {
             return;
+        }
+        // 聊天消息可能在已有快照界面上再次打开入口；先解开旧的伪菜单，
+        // 避免新界面关闭后把旧的快照菜单残留到真实容器界面。
+        if (minecraft.screen instanceof SnapshotViewerScreen previous) {
+            previous.restorePreviousMenu();
         }
         switch (entry.source()) {
             case INVENTORY -> openInventoryView(minecraft, entry);
@@ -118,9 +130,10 @@ public final class SnapshotViewerScreen extends ContainerScreen {
                 minecraft.player.getInventory(), container, rows);
         // 同步 client 端 containerMenu（与原版处理 OpenScreen 包一致），
         // 避免其他 mod 从 containerMenu 取槽位时与本界面不一致（越界崩溃）
+        SnapshotViewerScreen screen = new SnapshotViewerScreen(menu, minecraft.player.getInventory(), title,
+                List.of(), slots, rows);
         minecraft.player.containerMenu = menu;
-        minecraft.setScreen(new SnapshotViewerScreen(menu, minecraft.player.getInventory(), title,
-                List.of(), slots, rows));
+        minecraft.setScreen(screen);
     }
 
     // ---------------- 末影箱布局（9x5，HBetterChat 插件样式） ----------------
@@ -153,9 +166,10 @@ public final class SnapshotViewerScreen extends ContainerScreen {
                 minecraft.player.getInventory(), container, rows);
         // 同步 client 端 containerMenu（与原版处理 OpenScreen 包一致），
         // 避免其他 mod 从 containerMenu 取槽位时与本界面不一致（越界崩溃）
+        SnapshotViewerScreen screen = new SnapshotViewerScreen(menu, minecraft.player.getInventory(), title,
+                List.of(), slots, rows);
         minecraft.player.containerMenu = menu;
-        minecraft.setScreen(new SnapshotViewerScreen(menu, minecraft.player.getInventory(), title,
-                List.of(), slots, rows));
+        minecraft.setScreen(screen);
     }
 
     // ---------------- 平铺 + 分页（[pack] / [i] 容器展开） ----------------
@@ -301,6 +315,48 @@ public final class SnapshotViewerScreen extends ContainerScreen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    /**
+     * 关闭纯客户端展示菜单时不能调用 {@code LocalPlayer.closeContainer()}：
+     * 它会发送 ContainerClose 包，可能把服务端当前真实的精妙背包菜单一并关闭。
+     * 展示界面只需要恢复客户端菜单，不应改变服务端容器状态。
+     */
+    @Override
+    public void onClose() {
+        restorePreviousMenu();
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen == this) {
+            minecraft.setScreen(null);
+        }
+    }
+
+    /** 无论由 Esc、其它界面替换还是外部关闭，都及时清除伪菜单。 */
+    @Override
+    public void removed() {
+        restorePreviousMenu();
+        super.removed();
+    }
+
+    private void restorePreviousMenu() {
+        if (this.menuRestored) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null && minecraft.player.containerMenu == this.menu) {
+            minecraft.player.containerMenu = this.previousMenu != null
+                    ? this.previousMenu : minecraft.player.inventoryMenu;
+        }
+        this.menuRestored = true;
+    }
+
+    /**
+     * ContainerScreen 默认会把槽位点击交给 MultiPlayerGameMode 并发送网络包；
+     * 菜单层的 clicked() 覆写无法阻止这个发送。展示界面必须在屏幕层直接吞掉。
+     */
+    @Override
+    protected void slotClicked(Slot slot, int slotId, int mouseButton, ClickType clickType) {
+        // 只读快照：不拿取、不放置、不拖拽、不发送 ContainerClick 包。
     }
 
     /** 只读箱子菜单：吞掉全部点击操作；支持翻页时回填数据。 */
